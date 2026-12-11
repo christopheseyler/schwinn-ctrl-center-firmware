@@ -13,7 +13,3 @@ __pycache__/
 *.csv
 !tools/samples/*.csv
 
-# Polices non utilisées par le firmware, gardées sur le disque mais hors du
-# dépôt (droits de diffusion non accordés ; Digital-7 : usage personnel seulement).
-resources/fonts/digital_7/
-resources/fonts/sams_town/
