@@ -834,6 +834,66 @@ class IntensityCalibrationScreen : public Screen {
 
 // ---------------------------------------- saisie au clavier (Wi-Fi, nom BLE)
 
+// Clavier en 5 rangées de 10 touches (au lieu de 4 rangées de 12) : touches
+// plus larges et plus hautes, chiffres toujours sur la première rangée.
+// Les touches de mode portent les textes reconnus par LVGL : « ABC », « abc »
+// et « 1# » (symboles).
+// (textes par défaut de lv_keyboard.c, dont les macros sont privées)
+#define KB_MODE_LOWER "abc"
+#define KB_MODE_UPPER "ABC"
+#define KB_MODE_SPEC "1#"
+
+const char* const kKbLower[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+    "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "\n",
+    "a", "s", "d", "f", "g", "h", "j", "k", "l", LV_SYMBOL_BACKSPACE, "\n",
+    KB_MODE_UPPER, "z", "x", "c", "v", "b", "n", "m", ".", "-", "\n",
+    KB_MODE_SPEC, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+
+const char* const kKbUpper[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+    "Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
+    "A", "S", "D", "F", "G", "H", "J", "K", "L", LV_SYMBOL_BACKSPACE, "\n",
+    KB_MODE_LOWER, "Z", "X", "C", "V", "B", "N", "M", ".", "-", "\n",
+    KB_MODE_SPEC, LV_SYMBOL_KEYBOARD, LV_SYMBOL_LEFT, " ", LV_SYMBOL_RIGHT, LV_SYMBOL_OK, ""};
+
+// Les 32 symboles ASCII imprimables, plus l'espace.
+const char* const kKbSymbols[] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
+    "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "\n",
+    "-", "_", "=", "+", "[", "]", "{", "}", "\\", LV_SYMBOL_BACKSPACE, "\n",
+    ";", ":", "'", "\"", ",", ".", "/", "?", "<", ">", "\n",
+    KB_MODE_LOWER, "`", "|", "~", " ", LV_SYMBOL_OK, ""};
+
+// lv_buttonmatrix_ctrl_t est une énumération : largeur relative et options
+// combinées en uint32_t puis converties.
+constexpr lv_buttonmatrix_ctrl_t kb(uint32_t v) { return static_cast<lv_buttonmatrix_ctrl_t>(v); }
+constexpr uint32_t kFnFlags =
+    LV_BUTTONMATRIX_CTRL_NO_REPEAT | LV_BUTTONMATRIX_CTRL_CLICK_TRIG | LV_BUTTONMATRIX_CTRL_CHECKED;
+constexpr lv_buttonmatrix_ctrl_t kKey = kb(LV_BUTTONMATRIX_CTRL_POPOVER | 2);  // caractère (bulle agrandie)
+constexpr lv_buttonmatrix_ctrl_t kFn = kb(kFnFlags | 2);                       // touche de fonction
+constexpr lv_buttonmatrix_ctrl_t kRep = kb(LV_BUTTONMATRIX_CTRL_CHECKED | 2);  // effacer, flèches (répétition)
+constexpr lv_buttonmatrix_ctrl_t kWideFn = kb(kFnFlags | 3);                   // mode, OK
+constexpr lv_buttonmatrix_ctrl_t kSpace = kb(6);
+
+#define KB_ROW10 kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey
+
+const lv_buttonmatrix_ctrl_t kKbLetterCtrl[] = {
+    KB_ROW10,
+    KB_ROW10,
+    kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kRep,
+    kWideFn, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey,
+    kWideFn, kFn, kRep, kSpace, kRep, kWideFn};
+
+const lv_buttonmatrix_ctrl_t kKbSymbolCtrl[] = {
+    KB_ROW10,
+    KB_ROW10,
+    kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kKey, kRep,
+    KB_ROW10,
+    kWideFn, kKey, kKey, kKey, kSpace, kWideFn};
+
+#undef KB_ROW10
+
 class TextEntryScreen : public Screen {
  public:
   // index >= 0 : mot de passe du réseau Wi-Fi n° index ; -1 : nom Bluetooth.
@@ -857,9 +917,10 @@ class TextEntryScreen : public Screen {
       lv_textarea_set_text(ta_, d.ble.adv_name);
     }
     if (wifi) {
+      // Œil en haut à droite, sur la ligne du titre : le clavier prend la place.
       lv_obj_t* eye = lv_button_create(scr);
-      lv_obj_set_pos(eye, 248, 122);
-      lv_obj_set_size(eye, 60, 36);
+      lv_obj_set_pos(eye, 248, 6);
+      lv_obj_set_size(eye, 60, 52);
       lv_obj_set_style_bg_color(eye, theme::c(theme::kButton), 0);
       lv_obj_t* l = lv_label_create(eye);
       lv_label_set_text(l, LV_SYMBOL_EYE_OPEN);
@@ -870,7 +931,16 @@ class TextEntryScreen : public Screen {
       }, LV_EVENT_CLICKED, ta_);
     }
     lv_obj_t* kb = lv_keyboard_create(scr);
-    lv_obj_set_size(kb, 320, 300);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_LOWER, kKbLower, kKbLetterCtrl);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_TEXT_UPPER, kKbUpper, kKbLetterCtrl);
+    lv_keyboard_set_map(kb, LV_KEYBOARD_MODE_SPECIAL, kKbSymbols, kKbSymbolCtrl);
+    lv_keyboard_set_mode(kb, LV_KEYBOARD_MODE_TEXT_LOWER);
+    lv_keyboard_set_popovers(kb, true);
+    // Espacement réduit entre les touches : la largeur va aux touches.
+    lv_obj_set_style_pad_all(kb, 3, 0);
+    lv_obj_set_style_pad_row(kb, 4, 0);
+    lv_obj_set_style_pad_column(kb, 3, 0);
+    lv_obj_set_size(kb, 320, 480 - 122);
     lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_keyboard_set_textarea(kb, ta_);
     lv_obj_add_event_cb(kb, [](lv_event_t* e) {
