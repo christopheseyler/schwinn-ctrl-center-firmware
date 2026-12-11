@@ -1,0 +1,61 @@
+# Publie une release du firmware à chaque tag « v* » (ex. v0.2.0).
+#
+# La console vérifie les mises à jour sur GitHub (onglet Update) : elle compare
+# le tag à sa version, télécharge firmware.bin et contrôle firmware.bin.sha256.
+# Le nom du dépôt est injecté à la compilation (OTA_GITHUB_REPO), la version
+# vient du tag (FW_VERSION, lu par tools/version.py).
+#
+# Publier :  git tag v0.2.0 && git push origin v0.2.0
+name: Release firmware
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+
+      - name: Tests du cœur logiciel
+        run: |
+          g++ -std=c++17 -O1 -Wall -Wextra -Werror -Ilib/ic800_core/src -Isrc/model \
+              -o /tmp/native_tests lib/ic800_core/src/*.cpp test/native/*.cpp
+          /tmp/native_tests
+
+      - name: Compilation
+        env:
+          FW_VERSION: ${{ github.ref_name }}
+          PLATFORMIO_BUILD_FLAGS: -DOTA_GITHUB_REPO=\"${{ github.repository }}\"
+        run: |
+          pip install platformio==6.1.18
+          pio run -e waveshare35
+
+      - name: Fichiers de la release
+        run: |
+          cp .pio/build/waveshare35/firmware.bin firmware.bin
+          sha256sum firmware.bin | cut -d' ' -f1 > firmware.bin.sha256
+          cp .pio/build/waveshare35/firmware.factory.bin firmware-factory.bin
+
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            firmware.bin firmware.bin.sha256 firmware-factory.bin \
+            --title "${{ github.ref_name }}" --generate-notes

@@ -93,7 +93,7 @@ powershell -ExecutionPolicy Bypass -File tools\ui_sim\run_ui_sim.ps1
 - Elle compare la version publiée à la sienne (SemVer), télécharge `firmware.bin`, contrôle son SHA-256 (champ `digest` de l'asset ou `firmware.bin.sha256`), puis l'écrit dans la partition OTA libre et redémarre dessus.
 - La nouvelle image n'est validée qu'une fois l'interface affichée. Sinon le bootloader revient à l'ancienne.
 - Pas d'installation pendant une séance ni sans Wi-Fi.
-- Publication : un tag `v*` déclenche `.github/workflows/release.yml` à la racine du dépôt. Le workflow lance les tests, compile avec la version du tag et le nom du dépôt (`OTA_GITHUB_REPO`), puis publie `firmware.bin`, `firmware.bin.sha256` et `firmware-factory.bin` (premier flash en USB).
+- Publication : un tag `v*` déclenche `.github/workflows/release.yml`. Le workflow lance les tests, compile avec la version du tag et le nom du dépôt (`OTA_GITHUB_REPO`), puis publie `firmware.bin`, `firmware.bin.sha256` et `firmware-factory.bin` (premier flash en USB).
 - Une compilation locale n'a pas de dépôt configuré (`include/ota_config.h`).
 
 ## Commandes

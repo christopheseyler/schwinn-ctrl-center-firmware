@@ -1,0 +1,17 @@
+# Fins de ligne : LF dans le dépôt et sur le disque, quel que soit core.autocrlf.
+* text=auto eol=lf
+
+# Fichiers binaires (pas de conversion ni de diff texte).
+*.psd binary
+*.ttf binary
+*.TTF binary
+*.png binary
+*.jpg binary
+*.pdf binary
+*.zip binary
+
+# Fichiers générés par les scripts (masqués dans les diffs de GitHub).
+src/ui/fonts/*.c linguist-generated
+src/ui/images/psd_icons.c linguist-generated
+src/ui/design_tokens.h linguist-generated
+docs/ui/** linguist-generated
