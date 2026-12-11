@@ -59,6 +59,8 @@ void touchCb(lv_indev_t*, lv_indev_data_t* data) {
 
 }  // namespace
 
+Lgfx& lcd() { return g_lcd; }
+
 bool displayInit() {
   // Bus I2C de la carte, puis reset de l'écran par l'extenseur TCA9554 : les
   // sorties utilisées passent en sortie, l'ampli reste coupé.

@@ -13,6 +13,7 @@
 #include "app/esp_services.h"
 #include "app/settings_store.h"
 #include "app/sim_source.h"
+#include "board/bringup.h"
 #include "board/display.h"
 #include "lvgl.h"
 #include "ui/ui.h"
@@ -105,6 +106,10 @@ void uiTask(void*) {
     vTaskDelete(nullptr);
     return;
   }
+  board::bringup::report();
+#if IC800_DISPLAY_TEST
+  board::bringup::displayTest();
+#endif
   ui::init(&g_backend);
   uint8_t brightness = 0;
   uint32_t last_sleep_check = 0;

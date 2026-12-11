@@ -5,6 +5,11 @@
 
 namespace board {
 
+class Lgfx;
+
+// Pilote LovyanGFX de l'écran (mise en route, diagnostics).
+Lgfx& lcd();
+
 // Reset de l'écran par l'extenseur, init LovyanGFX (rotation de
 // display_config.h), affichage et pointeur LVGL, horloge LVGL.
 bool displayInit();
