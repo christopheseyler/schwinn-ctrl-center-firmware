@@ -93,6 +93,133 @@ void TokenLabel::set(const char* text) {
   lv_obj_set_pos(label_, x - pad_left, y_);
 }
 
+// ---------------------------------------------------------------------------
+// SegmentLabel
+
+namespace {
+
+int32_t glyphAdvance(const lv_font_t* font, char ch) {
+  lv_font_glyph_dsc_t g;
+  if (!lv_font_get_glyph_dsc(font, &g, static_cast<uint8_t>(ch), 0)) return 0;
+  return g.adv_w;
+}
+
+// Label d'un ou plusieurs caractères dont l'origine est en x : cadre élargi à
+// l'encre qui déborde de la chasse (police italique), comme TokenLabel.
+void placeText(lv_obj_t* label, const lv_font_t* font, const char* text, int32_t letter_space,
+               int32_t x, int32_t y) {
+  const Ink ink = measureInk(font, text, letter_space);
+  const int32_t pad_left = ink.left < 0 ? -ink.left : 0;
+  lv_obj_set_style_pad_left(label, pad_left, 0);
+  lv_obj_set_size(label, pad_left + LV_MAX(ink.advance, ink.right) + 2,
+                  lv_font_get_line_height(font));
+  lv_obj_set_pos(label, x - pad_left, y);
+}
+
+lv_obj_t* digitLabel(lv_obj_t* parent, const lv_font_t* font, uint32_t color) {
+  lv_obj_t* l = lv_label_create(parent);
+  lv_obj_set_style_text_font(l, font, 0);
+  lv_obj_set_style_text_color(l, theme::c(color), 0);
+  lv_obj_set_style_pad_all(l, 0, 0);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_CLIP);
+  return l;
+}
+
+}  // namespace
+
+void SegmentLabel::create(lv_obj_t* parent, const tokens::Token& tok) {
+  font_ = theme::font(tok.family, tok.size);
+  const char* ref = tok.text[0] ? tok.text : "888";
+  cells_n_ = LV_MIN(static_cast<int>(std::strlen(ref)), kMaxCells);
+
+  // Motif des segments éteints : chiffres -> « 8 », le reste tel quel.
+  char pattern[kMaxCells + 1] = {};
+  for (int i = 0; i < cells_n_; ++i) {
+    pattern[i] = (ref[i] >= '0' && ref[i] <= '9') ? '8' : ref[i];
+  }
+
+  // Espacement des lettres calé sur la largeur de la maquette, comme TokenLabel.
+  int32_t letter_space = 0;
+  const Ink ref_ink = measureInk(font_, ref);
+  if (cells_n_ > 1 && tok.w > 0) {
+    const int32_t gaps = cells_n_ - 1;
+    const int32_t diff = tok.w - (ref_ink.right - ref_ink.left);
+    letter_space = LV_CLAMP(-8, (diff + (diff >= 0 ? gaps / 2 : -gaps / 2)) / gaps, 8);
+  }
+  // Origine : le texte de la maquette, posé dans les cases, tombe dans sa boîte.
+  const Ink ink = measureInk(font_, ref, letter_space);
+  const int32_t x0 = tok.x - ink.left;
+  y_ = tok.y - ref_ink.top;
+
+  // Cases de la maquette, puis cases de débordement à gauche (chasse d'un chiffre).
+  int32_t x = x0;
+  for (int i = 0; i < cells_n_; ++i) {
+    Cell& c = cells_[kOverflow + i];
+    c.x = x;
+    c.adv = glyphAdvance(font_, pattern[i]);
+    x += c.adv + letter_space;
+  }
+  const int32_t digit_adv = glyphAdvance(font_, '8');
+  for (int i = kOverflow - 1; i >= 0; --i) {
+    cells_[i].adv = digit_adv;
+    cells_[i].x = cells_[i + 1].x - digit_adv - letter_space;
+  }
+
+  ghost_ = digitLabel(parent, font_, theme::kDigitGhost);
+  lv_obj_set_style_text_letter_space(ghost_, letter_space, 0);
+  lv_label_set_text(ghost_, pattern);
+  placeText(ghost_, font_, pattern, letter_space, x0, y_);
+
+  for (Cell& c : cells_) {
+    c.label = digitLabel(parent, font_, tok.color);
+    lv_obj_set_hidden(c.label, true);
+  }
+  set(tok.text);
+}
+
+void SegmentLabel::place(Cell& c, char ch) {
+  if (c.ch == ch) return;
+  c.ch = ch;
+  if (ch == 0 || ch == ' ') {
+    lv_obj_set_hidden(c.label, true);
+    return;
+  }
+  const char s[2] = {ch, 0};
+  lv_label_set_text(c.label, s);
+  // Caractère centré dans sa case (« - » est plus étroit qu'un chiffre).
+  const int32_t x = c.x + (c.adv - glyphAdvance(font_, ch)) / 2;
+  placeText(c.label, font_, s, 0, x, y_);
+  lv_obj_set_hidden(c.label, !visible_);
+}
+
+void SegmentLabel::set(const char* text) {
+  if (ghost_ == nullptr || text == nullptr) return;
+  if (std::strncmp(text, text_, sizeof text_) == 0 && text_[0] != 0) return;
+  std::strncpy(text_, text, sizeof text_ - 1);
+  const int total = kOverflow + cells_n_;
+  const int n = LV_MIN(static_cast<int>(std::strlen(text_)), total);
+  const char* tail = text_ + std::strlen(text_) - n;  // garde les derniers caractères
+  for (int i = 0; i < total; ++i) {
+    const int k = i - (total - n);
+    place(cells_[i], k >= 0 ? tail[k] : 0);
+  }
+}
+
+void SegmentLabel::show(bool visible) {
+  if (ghost_ == nullptr) return;
+  visible_ = visible;
+  lv_obj_set_hidden(ghost_, !visible);
+  for (Cell& c : cells_) {
+    lv_obj_set_hidden(c.label, !visible || c.ch == 0 || c.ch == ' ');
+  }
+}
+
+void SegmentLabel::setLitOpa(lv_opa_t opa) {
+  for (Cell& c : cells_) {
+    if (c.label) lv_obj_set_style_text_opa(c.label, opa, 0);
+  }
+}
+
 void TokenLabel::setColor(uint32_t rgb) {
   if (label_) lv_obj_set_style_text_color(label_, theme::c(rgb), 0);
 }

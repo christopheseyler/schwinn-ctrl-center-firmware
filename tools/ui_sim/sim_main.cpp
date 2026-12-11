@@ -211,7 +211,7 @@ void scenarioRpmSession() {
   g_services.hr = 132;
   step(2000);
   shot("05_session_hr");
-  for (int i = 0; i < 90; ++i) {  // 90 s de pédalage varié pour les graphiques
+  for (int i = 0; i < 90; ++i) {  // 90 s de pédalage varié
     g_cadence = 85.0f + 15.0f * std::sin(i / 9.0f);
     g_intensity = 40.0f + 20.0f * std::sin(i / 23.0f);
     g_services.hr = static_cast<uint8_t>(125 + 15 * std::sin(i / 30.0f));
@@ -235,12 +235,6 @@ void scenarioRpmSession() {
   expect(ui::current() == ui::ScreenId::Session, "stop relache a 2 s : seance continue");
   swipe(160, 400, 160, 120);  // vers le haut : fermeture
   shot("09b_overlay_closed");
-
-  swipe(300, 240, 20, 240, 200);  // vers la gauche : graphiques
-  step(1200);
-  shot("11_graphs");
-  swipe(20, 240, 300, 240, 200);  // retour aux données
-  step(500);
 
   swipe(160, 60, 160, 320);
   hold(160, 131, 4300);  // Stop maintenu 4 s

@@ -1,6 +1,8 @@
 // Capteurs simulés (IC800_SIM_SENSORS=1) : pédalage à cadence et intensité
 // variables, pour faire tourner l'interface sur table avant le câblage des
 // vrais capteurs (ISR du reed sur IO47, AS5600 sur IO38 / IO39).
+// IC800_SIM_FAST=1 (env waveshare35_simfast) : variations rapides, pour juger
+// la réactivité de l'affichage.
 #pragma once
 
 #include <cstdint>

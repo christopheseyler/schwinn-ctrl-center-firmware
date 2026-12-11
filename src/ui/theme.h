@@ -25,6 +25,7 @@ constexpr uint32_t kIconBack = tokens::settings::icone_back.color;       // icô
 constexpr uint32_t kButton = 0x1A1A1A;
 constexpr uint32_t kButtonPressed = 0x333333;
 constexpr uint32_t kDim = 0x8A8A8A;
+constexpr uint32_t kDigitGhost = 0x3A3A3A; // « 8 » éteint sous les chiffres (effet afficheur LCD)
 constexpr uint32_t kInk = 0x202020;        // texte sur fond clair
 constexpr uint32_t kInRange = 0x2ECC40;    // consigne tenue
 constexpr uint32_t kBelow = 0x3D9BFF;      // en dessous

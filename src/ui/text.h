@@ -51,4 +51,42 @@ class TokenLabel {
   char text_[32] = {};
 };
 
+// Afficheur à segments, pour les valeurs en police Digit.
+//
+// Chaque caractère du texte de la maquette donne une case fixe, avec dessous
+// un « 8 » éteint (gris, kDigitGhost) ; les « : » restent des « : ». La
+// valeur est alignée à droite sur les cases, chaque caractère centré dans la
+// sienne : les chiffres ne bougent plus quand la valeur change, et l'ensemble
+// imite un afficheur LCD (segments allumés en blanc sur segments éteints).
+// Une valeur plus longue que la maquette déborde à gauche, sans case éteinte.
+class SegmentLabel {
+ public:
+  void create(lv_obj_t* parent, const tokens::Token& tok);
+  void set(const char* text);
+  void show(bool visible);
+  // Opacité des segments allumés (clignotement) ; les « 8 » éteints restent.
+  void setLitOpa(lv_opa_t opa);
+
+ private:
+  static constexpr int kMaxCells = 8;
+  static constexpr int kOverflow = 2;  // cases de débordement à gauche
+
+  struct Cell {
+    lv_obj_t* label = nullptr;
+    int32_t x = 0;    // début de la case (origine du glyphe)
+    int32_t adv = 0;  // largeur de la case
+    char ch = 0;
+  };
+
+  void place(Cell& c, char ch);
+
+  const lv_font_t* font_ = nullptr;
+  lv_obj_t* ghost_ = nullptr;
+  Cell cells_[kOverflow + kMaxCells];
+  int cells_n_ = 0;  // cases de la maquette (sans le débordement)
+  int32_t y_ = 0;
+  bool visible_ = true;
+  char text_[kOverflow + kMaxCells + 1] = {};
+};
+
 }  // namespace ui

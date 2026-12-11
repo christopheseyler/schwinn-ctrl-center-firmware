@@ -14,7 +14,7 @@ Projet PlatformIO pour la carte **Waveshare ESP32-S3-Touch-LCD-3.5** (ST7796 + F
 lib/ic800_core/src/     cœur portable, sans Arduino, testé sur PC
   cadence, intensity, power_model, ride_metrics, ble_protocol   (capteurs, puissance, trames BLE)
   workout, workouts_builtin   programmes d'entraînement et leur déroulement (consignes, % dans la plage)
-  session                     séance : prêt -> en cours <-> pause -> terminée, historiques des graphiques
+  session                     séance : prêt -> en cours <-> pause -> terminée, historiques (cadence, intensité, FC)
   profile                     profil, FC max, kcal (Keytel avec la FC, sinon travail mécanique)
   format, version             textes affichés, comparaison de versions (OTA)
 src/app/                application
@@ -40,7 +40,7 @@ docs/ui/                maquettes exportées du PSD et captures du simulateur
 - **RPM Session** :
   - écran prêt avec START ;
   - écran de séance conforme au PSD : durée, cadence, intensité 0–100 %, FC (si capteur), kcal ;
-  - balayage gauche/droite vers les graphiques (cadence, intensité, FC sur 10 min) ;
+  - valeurs en afficheur à segments (`SegmentLabel`) : cases fixes, « 8 » éteints en gris sous les chiffres blancs ;
   - balayage vers le bas : volet Pause / Play et Stop, à maintenir 4 s (arc animé) ; balayage vers le haut pour refermer ;
   - résumé en fin de séance.
 - **Training Session** :
@@ -116,7 +116,7 @@ python -I tools/test_fit_power_model.py
 
 ## État
 
-- ✅ Cœur logiciel : 57 tests sur PC (capteurs, puissance, BLE, entraînements, séance, profil, versions).
+- ✅ Cœur logiciel : 61 tests sur PC (capteurs, puissance, BLE, entraînements, séance, profil, versions).
 - ✅ Interface complète dans le simulateur, conforme au PSD pour le splash et l'écran de séance.
 - ⏳ Sur la carte (phase 1) :
   - rotation de l'écran (`display_config.h`), `invert` / `rgb_order` et bornes du tactile (`src/board/lgfx_waveshare35.hpp`) ;
