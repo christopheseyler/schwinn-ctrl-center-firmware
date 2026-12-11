@@ -62,6 +62,7 @@ class BleManager {
   void onScanResult(const char* name, const char* addr, uint8_t addr_type, int8_t rssi);
   void onScanEnd();
   void onHrNotify(const uint8_t* data, size_t len);
+  void onHrBattery(const uint8_t* data, size_t len);
   void onHrDisconnected();
   void onControlPoint(const uint8_t* data, size_t len);
 
@@ -70,6 +71,7 @@ class BleManager {
   bool acceptMoreCentrals() const;  // une place reste réservée à la ceinture appairée
   void startAdvertising();
   void connectHrTask();
+  void maintainHr();
   static void hrTask(void* self);
   void lock() const { xSemaphoreTake(mutex_, portMAX_DELAY); }
   void unlock() const { xSemaphoreGive(mutex_); }
@@ -97,6 +99,10 @@ class BleManager {
   uint8_t hr_addr_type_ = 0;
   uint32_t last_hr_attempt_ms_ = 0;
   bool hr_task_running_ = false;
+  volatile uint32_t hr_notify_count_ = 0;
+  volatile uint32_t hr_last_notify_ms_ = 0;
+  uint32_t last_battery_ms_ = 0;
+  uint32_t last_hr_report_ms_ = 0;
 };
 
 }  // namespace ble

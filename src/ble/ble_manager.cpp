@@ -38,6 +38,10 @@ NimBLECharacteristic* g_cps = nullptr;
 NimBLECharacteristic* g_csc = nullptr;
 NimBLECharacteristic* g_hr = nullptr;
 NimBLEClient* g_client = nullptr;
+NimBLERemoteCharacteristic* g_battery = nullptr;  // niveau de batterie de la ceinture
+
+// Journal de la ceinture cardio sur le port série.
+#define HR_LOG(...) Serial.printf("[FC] " __VA_ARGS__)
 
 class ServerCb : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer*, NimBLEConnInfo& info) override {
@@ -341,21 +345,56 @@ void BleManager::forgetHr() {
 }
 
 void BleManager::onHrNotify(const uint8_t* data, size_t len) {
+  ++hr_notify_count_;
+  hr_last_notify_ms_ = millis();
   P::HeartRateMeasurement m;
-  if (P::decodeHeartRateMeasurement(data, len, &m)) {
-    hr_bpm_ = static_cast<uint8_t>(m.bpm > 255 ? 255 : m.bpm);
+  const bool ok = P::decodeHeartRateMeasurement(data, len, &m);
+  if (ok) hr_bpm_ = static_cast<uint8_t>(m.bpm > 255 ? 255 : m.bpm);
+  if (hr_notify_count_ <= 3) {  // premières trames : contenu brut
+    char hex[3 * 16 + 1] = {};
+    for (size_t i = 0; i < len && i < 16; ++i) std::snprintf(hex + 3 * i, 4, "%02X ", data[i]);
+    HR_LOG("trame %lu : %s-> %s %u bpm\n", static_cast<unsigned long>(hr_notify_count_), hex,
+           ok ? "ok" : "illisible", ok ? static_cast<unsigned>(m.bpm) : 0u);
   }
 }
 
+void BleManager::onHrBattery(const uint8_t* data, size_t len) {
+  if (len > 0) hr_battery_ = data[0];
+}
+
 void BleManager::onHrDisconnected() {
+  HR_LOG("deconnectee (%lu trames recues)\n", static_cast<unsigned long>(hr_notify_count_));
   hr_connected_ = false;
   hr_bpm_ = 0;
+  g_battery = nullptr;
 }
 
 void BleManager::hrTask(void* self) {
+  auto* m = static_cast<BleManager*>(self);
   for (;;) {
-    static_cast<BleManager*>(self)->connectHrTask();
+    m->connectHrTask();
+    m->maintainHr();
     vTaskDelay(pdMS_TO_TICKS(500));
+  }
+}
+
+// Ceinture connectée : relecture de la batterie toutes les 60 s, et bilan des
+// trames de FC reçues toutes les 10 s.
+void BleManager::maintainHr() {
+  if (!hr_connected_) return;
+  const uint32_t now = millis();
+  if (g_battery && now - last_battery_ms_ >= 60000) {
+    last_battery_ms_ = now;
+    const NimBLEAttValue v = g_battery->readValue();
+    if (v.size() > 0) hr_battery_ = v.data()[0];
+  }
+  if (now - last_hr_report_ms_ >= 10000) {
+    last_hr_report_ms_ = now;
+    const uint32_t silent = hr_notify_count_ ? (now - hr_last_notify_ms_) / 1000 : 0;
+    HR_LOG("%lu trames, %u bpm, batterie %u %%%s\n", static_cast<unsigned long>(hr_notify_count_),
+           static_cast<unsigned>(hr_bpm_), static_cast<unsigned>(hr_battery_),
+           hr_notify_count_ == 0 ? " - aucune trame (ceinture portee et humidifiee ?)"
+                                 : (silent > 5 ? " - plus de trame depuis 5 s" : ""));
   }
 }
 
@@ -371,18 +410,52 @@ void BleManager::connectHrTask() {
     g_client->setClientCallbacks(&g_client_cb, false);
     g_client->setConnectTimeout(5000);
   }
-  if (!g_client->connect(NimBLEAddress(std::string(cfg_->hr_addr), cfg_->hr_addr_type), true)) return;
+  HR_LOG("connexion a %s (type %u)...\n", cfg_->hr_addr, cfg_->hr_addr_type);
+  if (!g_client->connect(NimBLEAddress(std::string(cfg_->hr_addr), cfg_->hr_addr_type), true)) {
+    HR_LOG("echec de connexion, erreur %d\n", g_client->getLastError());
+    return;
+  }
+  HR_LOG("connectee, MTU %u\n", g_client->getMTU());
   NimBLERemoteService* svc = g_client->getService(NimBLEUUID(kSvcHr));
   NimBLERemoteCharacteristic* ch = svc ? svc->getCharacteristic(NimBLEUUID(static_cast<uint16_t>(0x2A37))) : nullptr;
-  if (ch == nullptr || !ch->canNotify() ||
-      !ch->subscribe(true, [](NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
-        g_self->onHrNotify(data, len);
-      })) {
+  if (ch == nullptr) {
+    HR_LOG("service FC 0x180D / mesure 0x2A37 introuvable (service %s)\n", svc ? "ok" : "absent");
     g_client->disconnect();
     return;
   }
-  const NimBLEAttValue battery = g_client->getValue(NimBLEUUID(kSvcBattery), NimBLEUUID(static_cast<uint16_t>(0x2A19)));
-  hr_battery_ = battery.size() > 0 ? battery.data()[0] : 0;
+  hr_notify_count_ = 0;
+  if (!ch->canNotify() ||
+      !ch->subscribe(true, [](NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
+        g_self->onHrNotify(data, len);
+      })) {
+    HR_LOG("abonnement aux notifications refuse (notify %d, erreur %d)\n", ch->canNotify(),
+           g_client->getLastError());
+    g_client->disconnect();
+    return;
+  }
+  HR_LOG("abonnee aux mesures de FC\n");
+
+  // Batterie : lue maintenant, puis notifiée si la ceinture le propose, et
+  // relue toutes les 60 s (maintainHr).
+  hr_battery_ = 0;
+  NimBLERemoteService* bas = g_client->getService(NimBLEUUID(kSvcBattery));
+  g_battery = bas ? bas->getCharacteristic(NimBLEUUID(static_cast<uint16_t>(0x2A19))) : nullptr;
+  if (g_battery && g_battery->canRead()) {
+    const NimBLEAttValue v = g_battery->readValue();
+    if (v.size() > 0) hr_battery_ = v.data()[0];
+    if (g_battery->canNotify()) {
+      g_battery->subscribe(true, [](NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
+        g_self->onHrBattery(data, len);
+      });
+    }
+    HR_LOG("batterie %u %% (%u octet(s) lus%s)\n", static_cast<unsigned>(hr_battery_),
+           static_cast<unsigned>(v.size()), g_battery->canNotify() ? ", notifiee" : "");
+  } else {
+    g_battery = nullptr;
+    HR_LOG("pas de service batterie 0x180F (service %s)\n", bas ? "ok, mesure absente" : "absent");
+  }
+  last_battery_ms_ = millis();
+  last_hr_report_ms_ = millis();
   hr_connected_ = true;
 }
 
